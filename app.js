@@ -2,6 +2,7 @@
 import { BY_ID } from "./cards.js";
 import { createStore } from "./store.js";
 import * as G from "./game.js";
+import { RULES_HTML } from "./rules.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -174,6 +175,11 @@ function frontHTML(p) {
 // ---------- 主画面 ----------
 function render() {
   const started = room.started;
+  // 第一次进游戏自动弹一次规则
+  if (!localStorage.getItem("mj_seen_rules") && $("modal").hidden) {
+    localStorage.setItem("mj_seen_rules", "1");
+    showRules();
+  }
   $("lobby").hidden = started;
   $("board").hidden = !started;
 
@@ -278,7 +284,7 @@ function openModal(html, state = null) {
   $("modalBody").innerHTML = html;
   $("modal").hidden = false;
 }
-function closeModal() { $("modal").hidden = true; modalState = null; }
+function closeModal() { $("modal").hidden = true; modalState = null; $("modal").querySelector(".modal-box").classList.remove("wide-box"); }
 
 // 别人动了这张牌（比如被拿走了），就关掉弹窗
 function refreshModal() {
@@ -362,6 +368,9 @@ document.addEventListener("click", e => {
   }
 });
 
+function showRules() { openModal(RULES_HTML); $("modal").querySelector(".modal-box").classList.add("wide-box"); }
+$("rulesBtn").onclick = showRules;
+$("homeRules").onclick = showRules;
 $("dice").onclick = () => act(r => G.rollDice(r, pid));
 $("clearTable").onclick = () => {
   if (!room.table.length) return toast("桌面已经是空的");

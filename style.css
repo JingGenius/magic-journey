@@ -301,6 +301,15 @@ h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
   box-shadow: var(--shadow); max-width: 90vw;
 }
 
+/* 规则 */
+.modal-box.wide-box { max-width: 560px; }
+.rules { font-size: 14px; }
+.rules h4 { margin: 16px 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.rules p { margin: 4px 0; }
+.rules ol, .rules ul { margin: 4px 0; padding-left: 22px; }
+.rules li { margin: 4px 0; }
+#homeRules { margin-top: 14px; }
+
 /* ========== 手机 ========== */
 @media (max-width: 900px) {
   .board { grid-template-columns: 1fr; grid-template-areas: "others" "center" "mine" "log"; }
