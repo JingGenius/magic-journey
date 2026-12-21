@@ -245,6 +245,10 @@ function render() {
     $(el).classList.toggle("empty-seat", !p);
   }
 
+  // 「计算机」专业的能力：只有手里或面前有这张牌的人，门牌堆下面才出现「偷看」
+  const COMPUTER = 21;
+  const canPeek = room.hands[pid].includes(COMPUTER) || room.fronts[pid].includes(COMPUTER);
+
   // 牌堆
   for (const kind of Object.keys(G.KINDS)) {
     const deck = room.decks[kind], dis = room.discards[kind];
@@ -258,6 +262,7 @@ function render() {
           <button class="btn small" data-draw="${kind}" data-open="1">明抽</button>
           <button class="btn small" data-draw="${kind}" data-open="0">暗抽</button>
         </div>
+        ${kind === "door" && canPeek ? `<button class="btn small peek-btn" data-peek="door" title="「计算机」专业的能力，只有你看得到这个按钮">偷看堆顶</button>` : ""}
       </div>
       <div class="pile">
         ${top ? cardHTML(top, { attrs: `data-discards="${kind}"` }) : `<div class="slot">弃牌堆</div>`}
@@ -397,6 +402,14 @@ document.addEventListener("click", e => {
     return openCard(Number(ds.card), ds.zone);
   }
   if (ds.discards) return openDiscards(ds.discards);
+  if (ds.peek) {
+    const deck = room.decks.door;
+    const top = deck[deck.length - 1];
+    if (!top) return toast("门牌堆是空的");
+    act(r => { G.log(r, `${G.nameOf(r, pid)} 用「计算机」偷看了门牌堆最上面的一张`); return true; });
+    return openModal(`<h2>门牌堆最上面的一张（只有你看得到）</h2>${cardHTML(top, { big: true })}
+      <div class="actions"><button class="btn" data-close>看完了，放回去</button></div>`);
+  }
   if (ds.kick) {
     const name = room.players[ds.kick]?.name || "";
     return confirmBox(`把「${esc(name)}」这个座位移出房间？ta 的手牌和面前的牌都会进弃牌堆。如果 ta 只是暂时掉线，不要移出。`, "移出房间", () => act(r => G.removePlayer(r, pid, ds.kick)));
