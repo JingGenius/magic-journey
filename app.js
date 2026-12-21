@@ -3,6 +3,7 @@ import { BY_ID } from "./cards.js";
 import { createStore } from "./store.js";
 import * as G from "./game.js";
 import { RULES_HTML } from "./rules.js";
+import { calcFight } from "./fight.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -191,6 +192,7 @@ function seatHTML(p) {
   const pl = room.players[p];
   const n = room.hands[p].length;
   return `
+    ${G.currentTurn(room) === p ? `<span class="turn-tag">出牌中</span>` : ""}
     <div class="avatar">${initial(pl.name)}<i class="online ${pl.online ? "on" : ""}" title="${pl.online ? "在线" : "不在线"}"></i></div>
     <div class="player-name">${esc(pl.name)}</div>
     ${levelHTML(p)}
@@ -240,10 +242,14 @@ function render() {
   const i = room.order.indexOf(pid);
   const others = [1, 2].map(k => room.order[(i + k) % room.order.length]).filter(p => p && p !== pid);
   const right = others[0], left = others[1];
+  const turn = G.currentTurn(room);
   for (const [el, p] of [["seatRight", right], ["seatLeft", left]]) {
     $(el).innerHTML = seatHTML(p);
     $(el).classList.toggle("empty-seat", !p);
+    $(el).classList.toggle("is-turn", !!p && p === turn);
   }
+  $("mine").classList.toggle("is-turn", turn === pid);
+  renderFight(turn);
 
   // 「计算机」专业的能力：只有手里或面前有这张牌的人，日常牌堆下面才出现「偷看」
   const COMPUTER = 21;
@@ -286,7 +292,7 @@ function render() {
 
   // 公共桌面
   $("tableArea").innerHTML = room.table.length
-    ? room.table.map(t => `<div class="table-item">${cardHTML(t.c, { attrs: zoneAttr(t.c, "table") })}<span class="by">${esc(room.players[t.by]?.name || "")}</span></div>`).join("")
+    ? room.table.map(t => `<div class="table-item">${cardHTML(t.c, { attrs: zoneAttr(t.c, "table") })}<span class="by">${esc(room.players[t.by]?.name || "")}${t.side ? ` · 加给${t.side === "monster" ? "怪物" : "打怪方"}` : ""}</span></div>`).join("")
     : `<span class="empty">明抽和打出来的牌放在这里，大家都看得到</span>`;
 
   // 桌面下方显示最新一条记录，有新动静时闪一下
@@ -303,6 +309,7 @@ function render() {
   $("mine").innerHTML = `
     <div class="me-head">
       <div class="avatar">${initial(me.name)}</div>
+      ${turn === pid ? `<span class="turn-tag">轮到你了</span>` : ""}
       <span class="player-name">${esc(me.name)}（你）</span>
       ${levelHTML(pid)}
       <div class="bar"><i style="width:${(me.level || 1) * 10}%"></i></div>
@@ -321,6 +328,71 @@ function render() {
     </div>`;
 
   refreshModal();
+}
+
+// ---------- 回合和战斗提示 ----------
+const signed = v => (v > 0 ? "+" : "") + v;
+
+function renderFight(turn) {
+  const tName = esc(room.players[turn]?.name || "");
+  const mine = turn === pid;
+  const f = calcFight(room);
+  // 战斗中「结束回合」放在下面的提示框里，上面就不重复了
+  const head = `<div class="fight-head">
+      <span class="turn-now"><i class="dot green"></i>${mine ? "轮到你的回合" : `轮到 ${tName} 的回合`}</span>
+      ${mine ? (f ? "" : `<button class="btn small primary" data-endturn>结束回合</button>`) : `<span class="tiny muted">等 ${tName} 出牌</span>`}
+    </div>`;
+  if (!f) {
+    $("fight").innerHTML = head;
+    $("fight").classList.remove("active", "win", "lose");
+    return;
+  }
+  $("fight").classList.add("active");
+  $("fight").classList.toggle("win", f.win);
+  $("fight").classList.toggle("lose", !f.win);
+
+  const others = room.order.filter(p => p !== turn);
+  const helperRow = mine
+    ? `<div class="helper-row"><span class="tiny muted">请人帮忙：</span>${others.map(p =>
+        `<button class="btn small ${f.helper === p ? "primary" : ""}" data-helper="${p}">${esc(room.players[p].name)}</button>`).join("")}
+        ${f.helper ? `<button class="btn small ghost" data-helper="">不请了</button>` : ""}</div>`
+    : (f.helper ? `<div class="tiny muted">${esc(room.players[f.helper].name)} 在帮忙</div>` : "");
+
+  const side = (title, total, parts, key) => `
+    <div class="side">
+      <div class="side-title">${title}</div>
+      <div class="side-total">${total}</div>
+      <div class="adj"><button data-adj="${key}" data-d="-1" title="手动减 1">−</button><span>手动</span><button data-adj="${key}" data-d="1" title="手动加 1">+</button></div>
+      <ul class="parts">${parts.map(x => `<li><span>${esc(x.label)}</span><b>${signed(x.v)}</b></li>`).join("")}</ul>
+    </div>`;
+
+  let verdict;
+  if (f.win) {
+    const lvText = f.levels > 0 ? `升 ${f.levels} 级（到 ${f.newLevel} 级）` : "已经 10 级了";
+    verdict = `<div class="verdict good">
+      <b>${f.tie ? "打平，博士生算你赢！" : `能打赢！（多 ${f.H - f.M}）`}</b>
+      <div>打赢后：${lvText}，暗抽 <b>${f.treasures}</b> 张宝藏牌${f.helper ? "，宝藏怎么分你们商量" : ""}。</div>
+      <div class="tiny muted">升级点自己名字旁边的 +，宝藏点宝藏牌堆的「暗抽」，弄好后清空桌面。</div>
+      ${mine ? `<div class="verdict-btns"><button class="btn small" data-cleartable>清空桌面</button><button class="btn small primary" data-endturn>结束回合</button></div>` : ""}
+    </div>`;
+  } else {
+    verdict = `<div class="verdict bad">
+      <b>${f.tie ? "打平算怪物赢" : `还打不过（差 ${f.M - f.H + 1}）`}</b>
+      <div>可以请人帮忙、打一次性道具，或者掷骰逃跑：5–6 成功。</div>
+      ${f.escapeNotes.map(s => `<div class="tiny">${esc(s)}</div>`).join("")}
+      ${f.bads.length ? `<div class="tiny bad-text">逃跑失败的恶果：${f.bads.map(esc).join("；")}</div>` : ""}
+      ${mine ? `<div class="verdict-btns"><button class="btn small" data-rolldice>掷骰逃跑</button><button class="btn small" data-cleartable>清空桌面</button><button class="btn small primary" data-endturn>结束回合</button></div>` : ""}
+    </div>`;
+  }
+
+  $("fight").innerHTML = head + `
+    <div class="versus">
+      ${side(`${tName}${f.helper ? " + " + esc(room.players[f.helper].name) : ""}`, f.H, f.hero, "hero")}
+      <div class="vs">VS</div>
+      ${side("怪物", f.M, f.monster, "monster")}
+    </div>
+    ${helperRow}
+    ${verdict}`;
 }
 
 // ---------- 弹窗 ----------
@@ -357,8 +429,14 @@ function openCard(id, zone) {
     ? `<div class="note">给别人（进对方手牌）</div><div class="give-row">${others.map(p => btn(esc(room.players[p].name), "hand:" + p)).join("")}</div>`
     : "";
   let actions = "";
+  const c = BY_ID[id];
+  const inFight = room.table.some(t => BY_ID[t.c].type === "怪物");
+  const fighterName = esc(room.players[G.currentTurn(room)]?.name || "");
+  const fightBtns = c.type === "一次性道具" && /\d/.test(c.value) && inFight
+    ? `<div class="note">用在战斗里，加给哪一边？</div><div class="give-row">${btn(`${fighterName} 这边`, "fight:hero", "primary")}${btn("怪物", "fight:monster")}</div>`
+    : "";
   if (z === "hand" && owner === pid) {
-    actions = btn("打到桌面", "table", "primary") + btn("放到我面前（装备 / 专业 / 身份）", "front:" + pid) + btn("弃掉", "discard") + giveRow;
+    actions = fightBtns + btn("打到桌面", "table", fightBtns ? "" : "primary") + btn("放到我面前（装备 / 专业 / 身份）", "front:" + pid) + btn("弃掉", "discard") + giveRow;
   } else if (z === "front" && owner === pid) {
     actions = btn("收回手牌", "hand:" + pid) + btn("打到桌面", "table") + btn("弃掉", "discard") + giveRow;
   } else if (z === "front") {
@@ -402,6 +480,16 @@ document.addEventListener("click", e => {
     return openCard(Number(ds.card), ds.zone);
   }
   if (ds.discards) return openDiscards(ds.discards);
+  if ("endturn" in ds) {
+    const hand = room.hands[pid].length;
+    const limit = room.fronts[pid].includes(23) ? 6 : 5;
+    if (hand > limit) toast(`你有 ${hand} 张手牌，超过 ${limit} 张，多的记得给等级最低的人`);
+    return act(r => G.endTurn(r, pid));
+  }
+  if ("helper" in ds) return act(r => G.setHelper(r, pid, ds.helper));
+  if (ds.adj) return act(r => G.adjustFight(r, pid, ds.adj, Number(ds.d)));
+  if ("cleartable" in ds) return act(r => G.clearTable(r, pid));
+  if ("rolldice" in ds) return act(r => G.rollDice(r, pid));
   if (ds.peek) {
     const deck = room.decks.door;
     const top = deck[deck.length - 1];

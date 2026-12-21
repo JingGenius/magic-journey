@@ -158,8 +158,10 @@ h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
   grid-template-columns: 220px 1fr 220px;
   grid-template-areas:
     "left  piles right"
+    "left  fight right"
     "left  table right"
     "me    me    me";
+  grid-template-rows: auto auto 1fr auto;
   gap: 14px;
   padding: 18px;
   border-radius: 36px;
@@ -268,6 +270,41 @@ h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
   100% { transform: scale(1, 1) rotate(360deg); }
 }
 @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* 回合和战斗提示 */
+.fight {
+  grid-area: fight; background: var(--panel); border: 1px solid var(--panel-line);
+  border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.fight.active.win { border-color: rgba(47, 158, 110, .5); }
+.fight.active.lose { border-color: rgba(208, 87, 79, .45); }
+.fight-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.turn-now { font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.versus { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; margin-top: 10px; align-items: start; }
+.vs { align-self: center; font-weight: 800; color: var(--muted); font-size: 13px; }
+.side { background: var(--card); border-radius: 12px; padding: 8px 10px; border: 1px solid var(--panel-line); min-width: 0; }
+.side-title { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-total { font-size: 30px; font-weight: 800; line-height: 1.1; }
+.fight.win .versus .side:first-child .side-total { color: var(--green); }
+.fight.lose .versus .side:last-child .side-total { color: #d0574f; }
+.adj { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); margin: 2px 0 4px; }
+.adj button { width: 22px; height: 22px; border-radius: 50%; border: none; cursor: pointer; background: var(--green-soft); color: var(--text); }
+.parts { list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--muted); }
+.parts li { display: flex; justify-content: space-between; gap: 6px; padding: 1px 0; }
+.parts li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts li b { color: var(--text); font-weight: 600; }
+.helper-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.verdict { margin-top: 8px; border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+.verdict.good { background: var(--green-soft); }
+.verdict.bad { background: rgba(208, 87, 79, .12); }
+.verdict .bad-text { color: #d0574f; margin-top: 4px; }
+.verdict-btns { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+.turn-tag {
+  font-size: 11px; font-weight: 700; color: #fff; background: var(--green);
+  border-radius: 999px; padding: 1px 8px;
+}
+.seat.is-turn { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.seat.is-turn .avatar { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--green); }
 
 /* 公共桌面 */
 .table-area {
@@ -391,6 +428,7 @@ h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
     grid-template-columns: 92px 1fr 92px;
     grid-template-areas:
       "piles piles piles"
+      "fight fight fight"
       "left  table right"
       "me    me    me";
     padding: 8px; gap: 8px; border-width: 6px; border-radius: 22px; min-height: 0;
@@ -421,6 +459,8 @@ h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
   .table-area .card { width: 80px; height: 112px; padding: 5px; }
   .table-area .card .eff { -webkit-line-clamp: 2; }
   .table-foot { flex-direction: column; align-items: stretch; }
+  .fight { padding: 8px; }
+  .side-total { font-size: 24px; }
   .last-log { max-width: 100%; }
   .me-zones { flex-direction: column; gap: 8px; align-items: stretch; }
   .me-front { max-width: 100%; }

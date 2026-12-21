@@ -80,6 +80,8 @@ export function startGame(r, me) {
   }
   r.started = true;
   r.dice = null;
+  r.turn = me; // 点开新局的人先来
+  r.fight = null;
   r.log = []; // 新的一局，记录从头开始
   log(r, `${nameOf(r, me)} 开了新的一局，每人发了 3 张日常牌和 3 张宝藏牌`);
 }
@@ -140,6 +142,7 @@ function put(r, zone, id, me) {
   else if (z === "front") r.fronts[p].push(id);
   else if (z === "discard") r.discards[kindOf(id)].push(id);
   else if (z === "table") r.table.push({ c: id, by: me });
+  else if (z === "fight") r.table.push({ c: id, by: me, side: p }); // fight:hero / fight:monster
 }
 
 export function move(r, me, id, from, to) {
@@ -151,6 +154,7 @@ export function move(r, me, id, from, to) {
   const other = tp ? nameOf(r, tp) : "";
   let s;
   if (tz === "table") s = `${who} 打出了${q(id)}`;
+  else if (tz === "fight") s = `${who} 打出了${q(id)}，加给${tp === "monster" ? "怪物" : ` ${nameOf(r, r.turn)} 这边`}`;
   else if (tz === "discard") s = `${who} 把${q(id)}放进了弃牌堆`;
   else if (tz === "front" && tp === me) s = `${who} 把${q(id)}放到了自己面前`;
   else if (tz === "front") s = `${who} 把${q(id)}放到了 ${other} 面前`;
@@ -164,6 +168,7 @@ export function clearTable(r, me) {
   if (!r.table.length) return "桌面已经是空的";
   for (const t of r.table) r.discards[kindOf(t.c)].push(t.c);
   r.table = [];
+  r.fight = null;
   log(r, `${nameOf(r, me)} 清空了桌面，牌都进了弃牌堆`);
   return true;
 }
@@ -195,5 +200,34 @@ export function removePlayer(r, me, p) {
   delete r.players[p]; delete r.hands[p]; delete r.fronts[p];
   r.order = r.order.filter(x => x !== p);
   log(r, `${nameOf(r, me)} 把 ${name} 的座位移出了房间，ta 的牌都进了弃牌堆`);
+  return true;
+}
+
+// ---------- 回合和战斗 ----------
+export function currentTurn(r) {
+  return r.players[r.turn] ? r.turn : r.order[0];
+}
+
+export function endTurn(r, me) {
+  const cur = currentTurn(r);
+  const i = r.order.indexOf(cur);
+  const next = r.order[(i + 1) % r.order.length];
+  r.turn = next;
+  r.fight = null;
+  log(r, `${nameOf(r, cur)} 结束了回合，轮到 ${nameOf(r, next)}`);
+  return true;
+}
+
+export function setHelper(r, me, helper) {
+  r.fight ||= {};
+  r.fight.helper = helper || null;
+  log(r, helper ? `${nameOf(r, helper)} 来帮 ${nameOf(r, currentTurn(r))} 打怪` : `${nameOf(r, currentTurn(r))} 不请人帮忙了`);
+  return true;
+}
+
+export function adjustFight(r, me, side, delta) {
+  r.fight ||= {};
+  const k = side === "monster" ? "adjMonster" : "adjHero";
+  r.fight[k] = (r.fight[k] || 0) + delta;
   return true;
 }
