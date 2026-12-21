@@ -80,6 +80,7 @@ export function startGame(r, me) {
   }
   r.started = true;
   r.dice = null;
+  r.log = []; // 新的一局，记录从头开始
   log(r, `${nameOf(r, me)} 开了新的一局，每人发了 3 张门牌和 3 张宝藏牌`);
 }
 
