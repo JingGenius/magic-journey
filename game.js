@@ -2,7 +2,7 @@
 import { CARDS, BY_ID } from "./cards.js";
 
 export const MAX_PLAYERS = 3;
-export const KINDS = { door: "门牌", treasure: "宝藏牌" };
+export const KINDS = { door: "日常牌", treasure: "宝藏牌" };
 
 // Firebase 不存空数组，读回来可能是 undefined 或对象，这里统一变回数组
 export function arr(x) {
@@ -38,7 +38,7 @@ export function shuffle(a) {
   return b;
 }
 
-export const kindOf = id => (BY_ID[id].deck === "门牌" ? "door" : "treasure");
+export const kindOf = id => (BY_ID[id].deck === "日常牌" ? "door" : "treasure");
 export const nameOf = (r, p) => r.players[p]?.name || "某人";
 const q = id => `「${BY_ID[id].name}」`;
 
@@ -67,9 +67,9 @@ export function join(r, pid, name) {
   return true;
 }
 
-// 开新局：洗牌、每人发 3 张门牌 + 3 张宝藏牌、等级回到 1
+// 开新局：洗牌、每人发 3 张日常牌 + 3 张宝藏牌、等级回到 1
 export function startGame(r, me) {
-  r.decks.door = shuffle(CARDS.filter(c => c.deck === "门牌").map(c => c.id));
+  r.decks.door = shuffle(CARDS.filter(c => c.deck === "日常牌").map(c => c.id));
   r.decks.treasure = shuffle(CARDS.filter(c => c.deck === "宝藏牌").map(c => c.id));
   r.discards = { door: [], treasure: [] };
   r.table = [];
@@ -81,7 +81,7 @@ export function startGame(r, me) {
   r.started = true;
   r.dice = null;
   r.log = []; // 新的一局，记录从头开始
-  log(r, `${nameOf(r, me)} 开了新的一局，每人发了 3 张门牌和 3 张宝藏牌`);
+  log(r, `${nameOf(r, me)} 开了新的一局，每人发了 3 张日常牌和 3 张宝藏牌`);
 }
 
 // 牌堆空了就把弃牌洗回去

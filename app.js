@@ -245,7 +245,7 @@ function render() {
     $(el).classList.toggle("empty-seat", !p);
   }
 
-  // 「计算机」专业的能力：只有手里或面前有这张牌的人，门牌堆下面才出现「偷看」
+  // 「计算机」专业的能力：只有手里或面前有这张牌的人，日常牌堆下面才出现「偷看」
   const COMPUTER = 21;
   const canPeek = room.hands[pid].includes(COMPUTER) || room.fronts[pid].includes(COMPUTER);
 
@@ -405,9 +405,9 @@ document.addEventListener("click", e => {
   if (ds.peek) {
     const deck = room.decks.door;
     const top = deck[deck.length - 1];
-    if (!top) return toast("门牌堆是空的");
-    act(r => { G.log(r, `${G.nameOf(r, pid)} 用「计算机」偷看了门牌堆最上面的一张`); return true; });
-    return openModal(`<h2>门牌堆最上面的一张（只有你看得到）</h2>${cardHTML(top, { big: true })}
+    if (!top) return toast("日常牌堆是空的");
+    act(r => { G.log(r, `${G.nameOf(r, pid)} 用「计算机」偷看了日常牌堆最上面的一张`); return true; });
+    return openModal(`<h2>日常牌堆最上面的一张（只有你看得到）</h2>${cardHTML(top, { big: true })}
       <div class="actions"><button class="btn" data-close>看完了，放回去</button></div>`);
   }
   if (ds.kick) {
