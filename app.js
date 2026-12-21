@@ -63,6 +63,8 @@ async function act(fn) {
 
 // ---------- 首页 ----------
 function showHome(msg = "") {
+  $("logDrawer").hidden = true;
+  $("logBtn").hidden = true;
   $("home").hidden = false;
   $("game").hidden = true;
   $("roomBadge").hidden = true;
@@ -137,6 +139,7 @@ function enterRoom(c) {
   $("roomCode").textContent = c;
   $("lobbyCode").textContent = c;
   store.markOnline(c, pid);
+  if (localStorage.getItem("mj_log_open") && innerWidth > 1300) $("logDrawer").hidden = false;
   if (typeof unsub === "function") unsub();
   unsub = store.subscribe(c, data => {
     if (!data) { showHome("这个房间不存在了"); return; }
@@ -173,12 +176,38 @@ function levelHTML(p) {
   </div>`;
 }
 
-function frontHTML(p) {
+function frontHTML(p, emptyText = "还没有装备、专业和身份") {
   const f = room.fronts[p];
   return f.length
     ? f.map(id => cardHTML(id, { mini: true, attrs: zoneAttr(id, "front:" + p) })).join("")
-    : `<span class="empty">还没有装备、专业和身份</span>`;
+    : `<span class="empty">${emptyText}</span>`;
 }
+
+const initial = name => esc(Array.from(String(name || "?").trim())[0] || "?");
+
+// 左右两边的朋友
+function seatHTML(p) {
+  if (!p) return `<span>空座位<br>等朋友加入</span>`;
+  const pl = room.players[p];
+  const n = room.hands[p].length;
+  return `
+    <div class="avatar">${initial(pl.name)}<i class="online ${pl.online ? "on" : ""}" title="${pl.online ? "在线" : "不在线"}"></i></div>
+    <div class="player-name">${esc(pl.name)}</div>
+    ${levelHTML(p)}
+    <div class="bar"><i style="width:${(pl.level || 1) * 10}%"></i></div>
+    <div class="backs" title="手牌 ${n} 张">${"<i></i>".repeat(Math.min(n, 8))}<span>${n} 张</span></div>
+    <div class="zone-label"><i class="dot blue"></i>面前</div>
+    <div class="front-col">${frontHTML(p, "还没有")}</div>
+    ${pl.online ? "" : `<button class="btn small ghost kick" data-kick="${p}">移出房间</button>`}`;
+}
+
+function logLine(l) {
+  const t = new Date(l.t);
+  const hm = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+  return `<li><time>${hm}</time>${esc(l.s)}</li>`;
+}
+
+let lastLogT = null;
 
 // ---------- 主画面 ----------
 function render() {
@@ -190,11 +219,15 @@ function render() {
   }
   $("lobby").hidden = started;
   $("board").hidden = !started;
+  $("logBtn").hidden = false;
 
   // 胜利横幅
   const winners = room.order.filter(p => room.players[p].level >= 10);
   $("winBanner").hidden = !winners.length;
   if (winners.length) $("winBanner").textContent = `${winners.map(p => room.players[p].name).join("、")} 升到 10 级，赢了！`;
+
+  // 记录（新的在上面）
+  $("log").innerHTML = room.log.slice().reverse().map(logLine).join("");
 
   if (!started) {
     $("lobbyList").innerHTML = room.order.map(p =>
@@ -203,22 +236,14 @@ function render() {
     return;
   }
 
-  // 其他玩家
-  $("others").innerHTML = room.order.filter(p => p !== pid).map(p => {
-    const pl = room.players[p];
-    return `<div class="panel player">
-      <div class="player-head">
-        <i class="online ${pl.online ? "on" : ""}" title="${pl.online ? "在线" : "不在线"}"></i>
-        <span class="player-name">${esc(pl.name)}</span>
-        <span class="hand-count">手牌 ${room.hands[p].length} 张</span>
-        ${pl.online ? "" : `<button class="btn small ghost" data-kick="${p}">移出房间</button>`}
-        ${levelHTML(p)}
-      </div>
-      <div class="bar"><i style="width:${(pl.level || 1) * 10}%"></i></div>
-      <div class="zone-label"><i class="dot blue"></i>面前的牌</div>
-      <div class="row">${frontHTML(p)}</div>
-    </div>`;
-  }).join("") || `<div class="panel player muted">还没有别人进来，把房间码 ${code} 发给朋友吧</div>`;
+  // 座位：按出牌顺序，我的下一个人坐右边，再下一个坐左边
+  const i = room.order.indexOf(pid);
+  const others = [1, 2].map(k => room.order[(i + k) % room.order.length]).filter(p => p && p !== pid);
+  const right = others[0], left = others[1];
+  for (const [el, p] of [["seatRight", right], ["seatLeft", left]]) {
+    $(el).innerHTML = seatHTML(p);
+    $(el).classList.toggle("empty-seat", !p);
+  }
 
   // 牌堆
   for (const kind of Object.keys(G.KINDS)) {
@@ -232,12 +257,11 @@ function render() {
         <div class="btns">
           <button class="btn small" data-draw="${kind}" data-open="1">明抽</button>
           <button class="btn small" data-draw="${kind}" data-open="0">暗抽</button>
-          <button class="btn small ghost" data-peek="${kind}">偷看堆顶</button>
         </div>
       </div>
       <div class="pile">
-        ${top ? cardHTML(top, { attrs: `data-discards="${kind}"` }) : `<div class="slot">${G.KINDS[kind]}<br>弃牌堆</div>`}
-        <div class="label">弃牌堆 ${dis.length} 张</div>
+        ${top ? cardHTML(top, { attrs: `data-discards="${kind}"` }) : `<div class="slot">弃牌堆</div>`}
+        <div class="label">弃牌 ${dis.length} 张</div>
         ${dis.length ? `<button class="btn small ghost" data-reshuffle="${kind}">洗回牌堆</button>` : ""}
       </div>`;
   }
@@ -258,29 +282,38 @@ function render() {
   // 公共桌面
   $("tableArea").innerHTML = room.table.length
     ? room.table.map(t => `<div class="table-item">${cardHTML(t.c, { attrs: zoneAttr(t.c, "table") })}<span class="by">${esc(room.players[t.by]?.name || "")}</span></div>`).join("")
-    : `<span class="empty">明抽和打出来的牌会出现在这里，所有人都看得到</span>`;
+    : `<span class="empty">明抽和打出来的牌放在这里，大家都看得到</span>`;
+
+  // 桌面下方显示最新一条记录，有新动静时闪一下
+  const last = room.log[room.log.length - 1];
+  $("lastLog").textContent = last ? last.s : "";
+  if (last && lastLogT !== null && last.t !== lastLogT) {
+    const el = $("lastLog");
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  }
+  lastLogT = last ? last.t : 0;
 
   // 我自己
   const me = room.players[pid], hand = room.hands[pid];
   $("mine").innerHTML = `
-    <div class="mine-head">
-      <h3><i class="dot green"></i>${esc(me.name)}（你）</h3>
+    <div class="me-head">
+      <div class="avatar">${initial(me.name)}</div>
+      <span class="player-name">${esc(me.name)}（你）</span>
       ${levelHTML(pid)}
+      <div class="bar"><i style="width:${(me.level || 1) * 10}%"></i></div>
     </div>
-    <div class="bar"><i style="width:${(me.level || 1) * 10}%"></i></div>
-    <div class="zone-label"><i class="dot blue"></i>我面前的牌（大家都看得到）</div>
-    <div class="row">${frontHTML(pid)}</div>
-    <div class="zone-label"><i class="dot purple"></i>我的手牌 ${hand.length} 张（只有你看得到）
-      ${hand.length > 5 ? `<span class="hand-warn">超过 5 张了，回合结束时多的要给等级最低的人</span>` : ""}
-    </div>
-    <div class="hand-row">${hand.length ? hand.map(id => cardHTML(id, { attrs: zoneAttr(id, "hand:" + pid) })).join("") : `<span class="empty">没有手牌</span>`}</div>`;
-
-  // 记录（新的在上面）
-  $("log").innerHTML = room.log.slice().reverse().map(l => {
-    const t = new Date(l.t);
-    const hm = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
-    return `<li><time>${hm}</time>${esc(l.s)}</li>`;
-  }).join("");
+    <div class="me-zones">
+      <div class="me-front">
+        <div class="zone-label"><i class="dot blue"></i>我面前（大家都看得到）</div>
+        <div class="front-col" style="margin-top:6px">${frontHTML(pid)}</div>
+      </div>
+      <div class="me-hand">
+        <div class="zone-label"><i class="dot purple"></i>我的手牌 ${hand.length} 张（只有你看得到）
+          ${hand.length > 5 ? `<span class="hand-warn">超过 5 张，回合结束时多的要给等级最低的人</span>` : ""}
+        </div>
+        <div class="hand-row">${hand.length ? hand.map(id => cardHTML(id, { attrs: zoneAttr(id, "hand:" + pid) })).join("") : `<span class="empty">没有手牌</span>`}</div>
+      </div>
+    </div>`;
 
   refreshModal();
 }
@@ -371,18 +404,15 @@ document.addEventListener("click", e => {
   if (ds.draw) return act(r => G.draw(r, pid, ds.draw, ds.open === "1"));
   if (ds.reshuffle) return act(r => G.shuffleDiscardBack(r, pid, ds.reshuffle));
   if (ds.level) return act(r => G.setLevel(r, pid, ds.level, Number(ds.d)));
-  if (ds.peek) {
-    const kind = ds.peek;
-    const top = room.decks[kind][room.decks[kind].length - 1];
-    if (!top) return toast("牌堆是空的");
-    act(r => { G.log(r, `${G.nameOf(r, pid)} 偷看了${G.KINDS[kind]}堆最上面的一张`); return true; });
-    return openModal(`<h2>${G.KINDS[kind]}堆最上面的一张（只有你看得到）</h2>${cardHTML(top, { big: true })}
-      <div class="actions"><button class="btn" data-close>看完了，放回去</button></div>`);
-  }
+
 });
 
 function showRules() { openModal(RULES_HTML); $("modal").querySelector(".modal-box").classList.add("wide-box"); }
 $("rulesBtn").onclick = showRules;
+function setDrawer(open) { $("logDrawer").hidden = !open; localStorage.setItem("mj_log_open", open ? "1" : ""); }
+$("logBtn").onclick = () => setDrawer($("logDrawer").hidden);
+$("closeLog").onclick = () => setDrawer(false);
+$("lastLog").onclick = () => setDrawer(true);
 $("homeRules").onclick = showRules;
 $("dice").onclick = () => act(r => G.rollDice(r, pid));
 $("clearTable").onclick = () => {

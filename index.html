@@ -26,6 +26,7 @@
         房间 <b id="roomCode"></b>
         <button id="copyLink" class="btn small ghost">复制链接</button>
       </div>
+      <button id="logBtn" class="btn small ghost" hidden>记录</button>
       <button id="rulesBtn" class="btn small ghost">规则</button>
       <button id="themeBtn" class="btn small ghost" title="切换浅色/深色">深色</button>
     </div>
@@ -64,34 +65,44 @@
     </section>
 
     <div id="board" class="board" hidden>
-      <section id="others" class="others"></section>
+      <div class="felt">
+        <section class="seat seat-left" id="seatLeft"></section>
 
-      <section class="panel center">
-        <div class="piles">
-          <div class="pile-group" data-kind="door"></div>
-          <div class="pile-group" data-kind="treasure"></div>
-          <div class="dice-box">
-            <button id="dice" class="dice" title="掷骰子"><span id="diceVal">?</span></button>
-            <div id="diceBy" class="tiny muted">点一下掷骰子</div>
+        <section class="middle">
+          <div class="piles">
+            <div class="pile-group" data-kind="door"></div>
+            <div class="dice-box">
+              <button id="dice" class="dice" title="掷骰子"><span id="diceVal">?</span></button>
+              <div id="diceBy" class="tiny muted">点一下掷骰子</div>
+            </div>
+            <div class="pile-group" data-kind="treasure"></div>
           </div>
-        </div>
-        <div class="table-head">
-          <h3><i class="dot green"></i>公共桌面</h3>
-          <button id="clearTable" class="btn small ghost">清空桌面（进弃牌堆）</button>
-        </div>
-        <div id="tableArea" class="table-area"></div>
-      </section>
+          <div class="table-wrap">
+            <div id="tableArea" class="table-area"></div>
+            <div class="table-foot">
+              <button id="lastLog" class="last-log" title="看全部记录"></button>
+              <button id="clearTable" class="btn small ghost">清空桌面</button>
+            </div>
+          </div>
+        </section>
 
-      <section id="mine" class="panel mine"></section>
+        <section class="seat seat-right" id="seatRight"></section>
 
-      <section class="panel log-panel">
-        <div class="table-head">
-          <h3><i class="dot purple"></i>发生了什么</h3>
-          <button id="restartBtn" class="btn small ghost">开新局</button>
-        </div>
-        <ol id="log" class="log"></ol>
-      </section>
+        <section class="seat seat-me" id="mine"></section>
+      </div>
     </div>
+
+    <!-- 记录抽屉 -->
+    <aside id="logDrawer" class="drawer panel" hidden>
+      <div class="drawer-head">
+        <h3><i class="dot purple"></i>发生了什么</h3>
+        <div>
+          <button id="restartBtn" class="btn small ghost">开新局</button>
+          <button id="closeLog" class="btn small ghost">收起</button>
+        </div>
+      </div>
+      <ol id="log" class="log"></ol>
+    </aside>
   </main>
 
   <!-- 弹窗：看牌和操作 -->
