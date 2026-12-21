@@ -146,6 +146,10 @@ function put(r, zone, id, me) {
 }
 
 export function move(r, me, id, from, to) {
+  if (to.startsWith("front:") && !from.startsWith("front:" + to.slice(6))) {
+    const chk = frontCheck(r, to.slice(6), id);
+    if (!chk.ok) return chk.msg;
+  }
   if (!take(r, from, id)) return "这张牌已经不在那里了，可能别人刚动过";
   put(r, to, id, me);
   const who = nameOf(r, me);
@@ -210,6 +214,8 @@ export function currentTurn(r) {
 
 export function endTurn(r, me) {
   const cur = currentTurn(r);
+  const extra = r.hands[cur].length - handLimit(r, cur);
+  if (extra > 0) return `${nameOf(r, cur)} 手牌多了 ${extra} 张，先处理完才能结束回合`;
   const i = r.order.indexOf(cur);
   const next = r.order[(i + 1) % r.order.length];
   r.turn = next;
@@ -230,4 +236,78 @@ export function adjustFight(r, me, side, delta) {
   const k = side === "monster" ? "adjMonster" : "adjHero";
   r.fight[k] = (r.fight[k] || 0) + delta;
   return true;
+}
+
+// ---------- 面前能放什么、手牌上限 ----------
+// 装备位置：头部、身体、脚部各 1；手上 2 格（单手占 1、双手占 2）；大件 1 件；其他不限
+export function slotOf(id) {
+  const c = BY_ID[id];
+  if (c.type !== "装备") return null;
+  const e = c.effect;
+  const slot = e.startsWith("头部") ? "头部" : e.startsWith("身体") ? "身体" : e.startsWith("脚部") ? "脚部"
+    : e.startsWith("双手") ? "双手" : e.startsWith("单手") ? "单手" : "其他";
+  return { slot, big: e.includes("大件") };
+}
+
+const FRONT_OK = ["装备", "专业", "身份", "随从", "诅咒"];
+
+// 检查 id 能不能放到 p 面前。能放返回 {ok:true}；
+// 放不下但可以换：{ok:false, msg, swap:[要换下来的牌], swapTo:"hand"|"discard"}；完全不行：{ok:false, msg}
+export function frontCheck(r, p, id) {
+  const c = BY_ID[id];
+  const front = r.fronts[p] || [];
+  if (!FRONT_OK.includes(c.type)) return { ok: false, msg: `「${c.name}」是${c.type}，不能放到面前` };
+  if (c.type === "专业" || c.type === "身份") {
+    const old = front.filter(x => BY_ID[x].type === c.type);
+    if (old.length) return { ok: false, msg: `每人只能有 1 个${c.type}，你已经有「${BY_ID[old[0]].name}」了`, swap: old, swapTo: "discard" };
+    return { ok: true };
+  }
+  const s = slotOf(id);
+  if (!s) return { ok: true };
+  const eq = front.map(x => ({ id: x, ...slotOf(x) })).filter(x => x.slot);
+  let clash = [];
+  if (["头部", "身体", "脚部"].includes(s.slot)) clash = eq.filter(x => x.slot === s.slot);
+  if (s.slot === "单手" || s.slot === "双手") {
+    const hands = eq.filter(x => x.slot === "单手" || x.slot === "双手");
+    const used = hands.reduce((n, x) => n + (x.slot === "双手" ? 2 : 1), 0);
+    const need = s.slot === "双手" ? 2 : 1;
+    if (used + need > 2) clash = s.slot === "双手" ? hands : hands.filter(x => x.slot === "双手").concat(hands.filter(x => x.slot === "单手")).slice(0, 1);
+  }
+  if (s.big) clash = clash.concat(eq.filter(x => x.big && !clash.includes(x)));
+  if (!clash.length) return { ok: true };
+  const where = s.big && eq.some(x => x.big) && !["头部", "身体", "脚部"].includes(s.slot) ? "大件" : s.slot === "单手" || s.slot === "双手" ? "手上" : s.slot;
+  return {
+    ok: false,
+    msg: `${where}的位置已经有「${clash.map(x => BY_ID[x.id].name).join("」「")}」了`,
+    swap: clash.map(x => x.id),
+    swapTo: "hand",
+  };
+}
+
+// 换装备：旧的收回手牌（专业、身份进弃牌堆），再把新的放上去
+export function swapIntoFront(r, me, id, from) {
+  const chk = frontCheck(r, me, id);
+  if (chk.ok) return move(r, me, id, from, "front:" + me);
+  if (!chk.swap) return chk.msg;
+  for (const old of chk.swap) {
+    const res = move(r, me, old, "front:" + me, chk.swapTo === "discard" ? "discard" : "hand:" + me);
+    if (res !== true) return res;
+  }
+  const again = frontCheck(r, me, id);
+  if (!again.ok) return again.msg;
+  return move(r, me, id, from, "front:" + me);
+}
+
+export function handLimit(r, p) {
+  return (r.fronts[p] || []).includes(23) ? 6 : 5; // 本科生手牌上限 +1
+}
+
+// 手牌超了要给谁：等级最低的其他人；如果自己就是最低（或并列最低），多的弃掉
+export function overflowTargets(r, p) {
+  const lv = q => r.players[q]?.level || 1;
+  const others = r.order.filter(q => q !== p);
+  if (!others.length) return [];
+  const min = Math.min(...others.map(lv));
+  if (lv(p) <= min) return [];
+  return others.filter(q => lv(q) === min);
 }

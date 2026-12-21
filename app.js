@@ -321,7 +321,7 @@ function render() {
       </div>
       <div class="me-hand">
         <div class="zone-label"><i class="dot purple"></i>我的手牌 ${hand.length} 张（只有你看得到）
-          ${hand.length > 5 ? `<span class="hand-warn">超过 5 张，回合结束时多的要给等级最低的人</span>` : ""}
+          ${hand.length > G.handLimit(room, pid) ? `<span class="hand-warn">超过 ${G.handLimit(room, pid)} 张，结束回合前要把多的给等级最低的人</span>` : ""}
         </div>
         <div class="hand-row">${hand.length ? hand.map(id => cardHTML(id, { attrs: zoneAttr(id, "hand:" + pid) })).join("") : `<span class="empty">没有手牌</span>`}</div>
       </div>
@@ -408,6 +408,7 @@ function closeModal() { $("modal").hidden = true; modalState = null; $("modal").
 // 别人动了这张牌（比如被拿走了），就关掉弹窗
 function refreshModal() {
   if (!modalState || $("modal").hidden) return;
+  if (modalState.kind === "overflow") return openOverflow(true);
   const { id, zone } = modalState;
   if (zone && !stillThere(id, zone)) closeModal();
 }
@@ -430,23 +431,47 @@ function openCard(id, zone) {
     : "";
   let actions = "";
   const c = BY_ID[id];
+  const canFront = ["装备", "专业", "身份", "随从", "诅咒"].includes(c.type);
   const inFight = room.table.some(t => BY_ID[t.c].type === "怪物");
   const fighterName = esc(room.players[G.currentTurn(room)]?.name || "");
   const fightBtns = c.type === "一次性道具" && /\d/.test(c.value) && inFight
     ? `<div class="note">用在战斗里，加给哪一边？</div><div class="give-row">${btn(`${fighterName} 这边`, "fight:hero", "primary")}${btn("怪物", "fight:monster")}</div>`
     : "";
   if (z === "hand" && owner === pid) {
-    actions = fightBtns + btn("打到桌面", "table", fightBtns ? "" : "primary") + btn("放到我面前（装备 / 专业 / 身份）", "front:" + pid) + btn("弃掉", "discard") + giveRow;
+    actions = fightBtns + btn("打到桌面", "table", fightBtns ? "" : "primary") + (canFront ? btn("放到我面前", "front:" + pid) : "") + btn("弃掉", "discard") + giveRow;
   } else if (z === "front" && owner === pid) {
     actions = btn("收回手牌", "hand:" + pid) + btn("打到桌面", "table") + btn("弃掉", "discard") + giveRow;
   } else if (z === "front") {
     actions = `<div class="note">这是 ${esc(room.players[owner].name)} 面前的牌，只有 ta 自己能动</div>`;
   } else if (z === "table") {
-    actions = btn("收进我的手牌", "hand:" + pid, "primary") + btn("放到我面前", "front:" + pid) + btn("放进弃牌堆", "discard");
+    actions = btn("收进我的手牌", "hand:" + pid, "primary") + (canFront ? btn("放到我面前", "front:" + pid) : "") + btn("放进弃牌堆", "discard");
   } else if (z === "discard") {
     actions = btn("拿回我的手牌", "hand:" + pid);
   }
   openModal(`${cardHTML(id, { big: true })}<div class="actions">${actions}</div>`, { id, zone });
+}
+
+// 结束回合前手牌超了：把多的给等级最低的人（自己最低就弃掉）
+function openOverflow(refresh = false) {
+  const hand = room.hands[pid], limit = G.handLimit(room, pid);
+  const extra = hand.length - limit;
+  if (extra <= 0) {
+    if (refresh) { closeModal(); toast("手牌处理好了，可以结束回合了"); }
+    return;
+  }
+  const targets = G.overflowTargets(room, pid);
+  const who = targets.length ? targets.map(p => esc(room.players[p].name)).join(" 或 ") : "";
+  const rows = hand.map(id => `<div class="of-row">
+      ${cardHTML(id, { mini: true, attrs: "disabled" })}
+      <div class="of-btns">${targets.length
+        ? targets.map(p => `<button class="btn small" data-of="${id}" data-to="hand:${p}">给 ${esc(room.players[p].name)}</button>`).join("")
+        : `<button class="btn small" data-of="${id}" data-to="discard">弃掉</button>`}</div>
+    </div>`).join("");
+  openModal(`<h2>手牌多了 ${extra} 张</h2>
+    <p class="muted">你有 ${hand.length} 张手牌，上限是 ${limit} 张。${targets.length
+      ? `多的要给等级最低的人：${who}。`
+      : "你自己就是等级最低的，多的弃掉。"}处理完才能结束回合。</p>
+    <div class="of-list">${rows}</div>`, { kind: "overflow" });
 }
 
 function openDiscards(kind) {
@@ -473,6 +498,16 @@ document.addEventListener("click", e => {
   if (ds.move && modalState) {
     const { id, zone } = modalState;
     closeModal();
+    if (ds.move === "front:" + pid) {
+      const chk = G.frontCheck(room, pid, id);
+      if (!chk.ok) {
+        if (!chk.swap) return toast(chk.msg);
+        const olds = chk.swap.map(x => `「${esc(BY_ID[x].name)}」`).join("");
+        const whereTo = chk.swapTo === "discard" ? "进弃牌堆" : "收回手牌";
+        return confirmBox(`${esc(chk.msg)}。<br>要把${olds}${whereTo}，换上「${esc(BY_ID[id].name)}」吗？`, "换上",
+          () => act(r => G.swapIntoFront(r, pid, id, zone)));
+      }
+    }
     return act(r => G.move(r, pid, id, zone, ds.move));
   }
   if (ds.card) {
@@ -481,10 +516,12 @@ document.addEventListener("click", e => {
   }
   if (ds.discards) return openDiscards(ds.discards);
   if ("endturn" in ds) {
-    const hand = room.hands[pid].length;
-    const limit = room.fronts[pid].includes(23) ? 6 : 5;
-    if (hand > limit) toast(`你有 ${hand} 张手牌，超过 ${limit} 张，多的记得给等级最低的人`);
+    if (room.hands[pid].length > G.handLimit(room, pid)) return openOverflow();
     return act(r => G.endTurn(r, pid));
+  }
+  if (ds.of) {
+    const id = Number(ds.of);
+    return act(r => G.move(r, pid, id, "hand:" + pid, ds.to));
   }
   if ("helper" in ds) return act(r => G.setHelper(r, pid, ds.helper));
   if (ds.adj) return act(r => G.adjustFight(r, pid, ds.adj, Number(ds.d)));

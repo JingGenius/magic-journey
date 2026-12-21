@@ -396,6 +396,11 @@ h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .give-row { display: flex; gap: 8px; }
 .give-row .btn { flex: 1; }
 .modal h2 { font-size: 18px; margin-bottom: 12px; }
+.of-list { display: grid; gap: 8px; margin-top: 12px; }
+.of-row { display: flex; align-items: center; gap: 10px; }
+.of-row .card.mini { cursor: default; flex: none; }
+.of-row .card.mini:hover { transform: none; }
+.of-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .list-cards { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .toast {
