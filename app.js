@@ -101,7 +101,15 @@ async function joinRoom() {
   if (c.length !== 4) { $("homeMsg").textContent = "房间码是 4 个字母"; return; }
   $("joinBtn").disabled = true;
   try {
-    if (!(await store.exists(c))) { $("homeMsg").textContent = "没找到这个房间，检查一下房间码"; return; }
+    const existing = await store.get(c);
+    if (!existing) { $("homeMsg").textContent = "没找到这个房间，检查一下房间码"; return; }
+    // 换了浏览器或手机再进来：名字一样就回到原来的座位，不再多出一个人
+    const same = Object.entries(existing.players || {}).find(([k, v]) => k !== pid && v.name === name);
+    if (same && !(existing.players || {})[pid]) {
+      pid = same[0];
+      idStore.setItem("mj_pid", pid);
+      toast(`回到了 ${name} 原来的座位`);
+    }
     let err = null;
     await store.transact(c, r => {
       err = null;
@@ -203,6 +211,7 @@ function render() {
         <i class="online ${pl.online ? "on" : ""}" title="${pl.online ? "在线" : "不在线"}"></i>
         <span class="player-name">${esc(pl.name)}</span>
         <span class="hand-count">手牌 ${room.hands[p].length} 张</span>
+        ${pl.online ? "" : `<button class="btn small ghost" data-kick="${p}">移出房间</button>`}
         ${levelHTML(p)}
       </div>
       <div class="bar"><i style="width:${(pl.level || 1) * 10}%"></i></div>
@@ -355,6 +364,10 @@ document.addEventListener("click", e => {
     return openCard(Number(ds.card), ds.zone);
   }
   if (ds.discards) return openDiscards(ds.discards);
+  if (ds.kick) {
+    const name = room.players[ds.kick]?.name || "";
+    return confirmBox(`把「${esc(name)}」这个座位移出房间？ta 的手牌和面前的牌都会进弃牌堆。如果 ta 只是暂时掉线，不要移出。`, "移出房间", () => act(r => G.removePlayer(r, pid, ds.kick)));
+  }
   if (ds.draw) return act(r => G.draw(r, pid, ds.draw, ds.open === "1"));
   if (ds.reshuffle) return act(r => G.shuffleDiscardBack(r, pid, ds.reshuffle));
   if (ds.level) return act(r => G.setLevel(r, pid, ds.level, Number(ds.d)));

@@ -183,3 +183,16 @@ export function rollDice(r, me) {
   log(r, `${nameOf(r, me)} 掷出了 ${v} 点`);
   return true;
 }
+
+// 把某个座位移出房间：ta 的手牌和面前的牌都进弃牌堆
+export function removePlayer(r, me, p) {
+  if (!r.players[p]) return "这个人已经不在房间里了";
+  if (p === me) return "不能把自己移出去";
+  const name = nameOf(r, p);
+  for (const id of [...r.hands[p], ...r.fronts[p]]) r.discards[kindOf(id)].push(id);
+  for (const t of r.table) if (t.by === p) t.by = me;
+  delete r.players[p]; delete r.hands[p]; delete r.fronts[p];
+  r.order = r.order.filter(x => x !== p);
+  log(r, `${nameOf(r, me)} 把 ${name} 的座位移出了房间，ta 的牌都进了弃牌堆`);
+  return true;
+}
